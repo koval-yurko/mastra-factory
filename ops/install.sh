@@ -53,6 +53,7 @@ for required in \
   "$REPO_ROOT/ops/launchagents/ai.mastra.colima.plist" \
   "$REPO_ROOT/ops/launchagents/ai.mastra.factory.plist" \
   "$REPO_ROOT/ops/launchagents/ai.mastra.studio.plist" \
+  "$REPO_ROOT/ops/launchagents/ai.mastra.ocp.plist" \
   "$REPO_ROOT/actions-runner/ai.mastra.runner.plist" \
   "$REPO_ROOT/ops/newsyslog/$CONF_NAME"; do
   if [[ ! -f "$required" ]]; then
@@ -71,11 +72,13 @@ if [[ ! -x "$REPO_ROOT/actions-runner/runner/runsvc.sh" ]]; then
   exit 1
 fi
 
-if [[ ! -x "$REPO_ROOT/ops/factory-start.sh" ]]; then
-  print -u2 "[install] refusing: $REPO_ROOT/ops/factory-start.sh is missing or not executable"
-  print -u2 "[install] nothing was installed. Restore its mode with chmod +x."
-  exit 1
-fi
+for wrapper in factory-start.sh ocp-start.sh; do
+  if [[ ! -x "$REPO_ROOT/ops/$wrapper" ]]; then
+    print -u2 "[install] refusing: $REPO_ROOT/ops/$wrapper is missing or not executable"
+    print -u2 "[install] nothing was installed. Restore its mode with chmod +x."
+    exit 1
+  fi
+done
 
 # Take elevation first. The newsyslog copy is the last step, and with `set -e` a
 # declined or failed sudo there would abort with both plists already linked and
@@ -96,11 +99,19 @@ print "[install] log directory: $LOG_DIR"
 # and linking keeps the repo copy the only copy (AD-5). Edit the file in the
 # repo, re-bootstrap the agent, done.
 for plist in ops/launchagents/ai.mastra.colima.plist ops/launchagents/ai.mastra.factory.plist \
-  ops/launchagents/ai.mastra.studio.plist \
+  ops/launchagents/ai.mastra.studio.plist ops/launchagents/ai.mastra.ocp.plist \
   actions-runner/ai.mastra.runner.plist; do
   ln -sfn "$REPO_ROOT/$plist" "$AGENT_DIR/${plist:t}"
   print "[install] linked $AGENT_DIR/${plist:t} -> $REPO_ROOT/$plist"
 done
+
+# OCP's GET /logs reads ~/.ocp/logs/proxy.log, but launchd writes its output
+# to $LOG_DIR/ocp.log. A link by path keeps both views on one file, and keeps
+# following the new file after newsyslog rotates it (apps/ocp/README.md).
+mkdir -p -m 700 "$HOME/.ocp"
+mkdir -p "$HOME/.ocp/logs"
+ln -sfn "$LOG_DIR/ocp.log" "$HOME/.ocp/logs/proxy.log"
+print "[install] linked $HOME/.ocp/logs/proxy.log -> $LOG_DIR/ocp.log"
 
 # The opposite case: the newsyslog conf must be root-owned 644, and a
 # root-read file pointing into a user-writable repo is a privilege problem

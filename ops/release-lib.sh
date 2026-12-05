@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Shared routines for ops/deploy.sh, ops/rollback.sh, ops/local-mode.sh and
-# ops/deploy-notify.sh.
+# ops/deploy-notify.sh, and env_value for ops/ocp-start.sh and ops/ocp-restart.sh.
 # Sourced, never run. Design: docs/ci-deploy-research.md.
 #
 # Supervision and file placement only (AGENTS.md, the ops/*.sh carve-out):

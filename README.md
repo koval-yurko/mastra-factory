@@ -139,7 +139,7 @@ With `FACTORY_SSM_PARAMETER_PATH` set, the server loads every parameter under th
 
 ## Production mode on this host
 
-Three LaunchAgents: `ai.mastra.colima` (Docker engine), `ai.mastra.factory` (the server: `ops/factory-start.sh` → `npm run start:release` → `releases/current`), `ai.mastra.runner` (the CI runner). Set-up: `ops/README.md`, `actions-runner/README.md`.
+LaunchAgents: `ai.mastra.colima` (Docker engine), `ai.mastra.factory` (the server: `ops/factory-start.sh` → `npm run start:release` → `releases/current`), `ai.mastra.studio` (Studio UI), `ai.mastra.ocp` (OCP, the OpenAI-compatible proxy for the operator's Claude subscription at `ocp.kovalchuk.win`: `apps/ocp/README.md`), `ai.mastra.runner` (the CI runner). Set-up: `ops/README.md`, `actions-runner/README.md`.
 
 ```bash
 launchctl list | grep ai.mastra                           # pid and 0 = running
@@ -173,6 +173,34 @@ ops/local-mode.sh status
 ```
 
 While `releases/HOLD` exists a push still builds and stores a release, but does not deploy it.
+
+## OCP — Claude subscription proxy at `ocp.kovalchuk.win`
+
+[OCP](https://github.com/dtzp555-max/ocp) runs on this Mac as the LaunchAgent `ai.mastra.ocp` on
+`127.0.0.1:3456`. It gives OpenAI-compatible clients (Open WebUI, scripts) the operator's Claude
+Pro/Max subscription at `https://ocp.kovalchuk.win/v1`, with one key and one quota per client. It is
+not part of the Factory: deploy, rollback and local mode do not touch it, and the Factory never uses
+it as a model. Use it for your own devices only (`apps/ocp/README.md`, "Billing and terms").
+
+| What | Where |
+|---|---|
+| Version and settings (code) | `apps/ocp/ocp.conf` |
+| Safe restart / config reload | `ops/ocp-restart.sh`; after a merge to `main`, the `ocp` job of the deploy workflow runs it when an OCP file changed (`ops/ocp-sync.sh`) |
+| Keys, quotas, usage, logs, health | the `ocp` skill (`.claude/skills/ocp/SKILL.md`) |
+| Install, update, checkpoints | `apps/ocp/README.md` |
+
+### Cloudflare WAF rule
+
+The public hostname is guarded by the custom rule `ocp: key and /v1 only` on the `kovalchuk.win` zone
+(Security > Security rules > Custom rules, action **Block**, created 2026-12-05). It blocks every
+request to `ocp.kovalchuk.win` that is not under `/v1/` or has no `Authorization: Bearer …` header. So
+the admin, health and dashboard endpoints are reachable only on the Mac, and a request with a wrong
+key reaches OCP and gets `401`.
+
+![The rule in the Custom rules list: Block, Active](apps/ocp/cloudflare/03-rule-active.png)
+
+Step-by-step creation with screenshots, the exact expression and the checks:
+`apps/ocp/README.md`, "2 — WAF custom rule".
 
 ## Scripts
 

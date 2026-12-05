@@ -27,7 +27,7 @@ warning. AGENTS.md lists those keys.
 | CAP-3 | Own GitHub App | A webhook delivery reaches `/web/github/webhook`, and an issue becomes a merged pull request. |
 | CAP-4 | Own Linear app | An issue from Linear becomes a work item. Linear @-mentions are not possible at this package version; see [apps/linear/README.md](../apps/linear/README.md). |
 | CAP-5 | Own Slack app | `apps/slack/manifest.yaml` creates a working app. A test delivery reaches the channels webhook. Account linking completes over OIDC. |
-| CAP-6 | Public ingress with no inbound ports | Sign-in works over HTTPS at the public origin. The server binds only `127.0.0.1:4111`, and only outbound port `7844` is in use. |
+| CAP-6 | Public ingress with no inbound ports | Sign-in works over HTTPS at the public origin. The server binds only `127.0.0.1:4111` (beside it, Studio on `:3000` and OCP on `127.0.0.1:3456`, each behind its own tunnel hostname), and only outbound port `7844` is in use. |
 | CAP-7 | Unattended 24/7 supervision | The deployment survives `launchctl kickstart -k` and a logout and login. The server waits for the Docker socket. Logs rotate. |
 | CAP-8 | Operational artifacts are real files | Each artifact is one real file at its own path. Each operator-plane directory has a README. |
 | CAP-9 | A minimal entry with recorded provenance | `src/mastra/index.ts` holds only the four things of AD-8. `src/mastra/config/README.md` records the template origin. |
@@ -130,9 +130,11 @@ Root directories:
 | `node_modules/`, `releases/`, `.mastra/` | Gitignored. `releases/` is the release store; never `git clean -x` |
 
 Root files: `package.json`, `package-lock.json`, `tsconfig.json`, `docker-compose.yml`,
-`.env` (gitignored), `.env.example`, `.gitignore`, `AGENTS.md`, `README.md`, `skills-lock.json`.
-A tool or a platform convention fixes the location of each file. `AGENTS.md`, `README.md` and
-`skills-lock.json` look movable, but their consumers accept no path argument.
+`.env` (gitignored), `.env.example`, `.gitignore`, `AGENTS.md`, `README.md`, `skills-lock.json`,
+`paseo.json`. A tool or a platform convention fixes the location of each file. `AGENTS.md`,
+`README.md` and `skills-lock.json` look movable, but their consumers accept no path argument.
+Paseo reads `paseo.json` only at the root; its `worktree.setup` runs `ops/worktree-setup.sh`, which
+copies `.env` files and uncommitted skills from the main checkout into each new worktree.
 
 ### AD-4: All first-party program code is under `src/`
 
@@ -271,6 +273,7 @@ graph LR
   pg[("Postgres 18 + pgvector<br/>app tables + Better Auth<br/>one volume, no backups")]
   sb["DockerSandbox<br/>1 per session<br/>through the Colima socket"]
   ai["Model APIs"]
+  ocp["OCP (operator tool, not Factory)<br/>127.0.0.1:3456, claude CLI<br/>ocp.kovalchuk.win"]
 
   net -->|HTTPS| cf
   cf -->|HTTP, loopback| fac
@@ -278,6 +281,8 @@ graph LR
   fac -->|dockerode| sb
   sb --> ai
   fac --> ai
+  cf -->|HTTP, loopback, /v1 + key only| ocp
+  ocp --> ai
 ```
 
 LaunchAgents start the deployment at user login. They are not daemons, because Colima needs a user

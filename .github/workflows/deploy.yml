@@ -93,6 +93,37 @@ jobs:
           RELEASE: ${{ inputs.release || needs.build.outputs.release }}
         run: '"$REPO_ROOT/ops/deploy.sh" "$RELEASE"'
 
+  # OCP (apps/ocp/README.md) is not part of a release. After a build of main,
+  # fast-forward the deployment checkout ($REPO_ROOT) to this commit and restart
+  # OCP only if its configuration changed (ops/ocp-sync.sh). The job checkout is
+  # only the source of the commit; the scripts still run from $REPO_ROOT.
+  ocp:
+    needs: [build, deploy]
+    if: >-
+      always() &&
+      github.repository == 'koval-yurko/mastra-factory' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'koval-yurko' &&
+      github.triggering_actor == 'koval-yurko' &&
+      !inputs.release &&
+      needs.build.result == 'success'
+    runs-on: [self-hosted, macOS, ARM64, factory-mac]
+    # ops/ocp-restart.sh waits up to CLAUDE_TIMEOUT + 30 s for idle, then 60 s for health.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Sync the deployment checkout, restart OCP if its config changed
+        run: |
+          if [ ! -x "$REPO_ROOT/ops/ocp-sync.sh" ]; then
+            echo "::warning::$REPO_ROOT has no ops/ocp-sync.sh yet: pull main there once by hand (apps/ocp/README.md)"
+            exit 0
+          fi
+          "$REPO_ROOT/ops/ocp-sync.sh" "$GITHUB_SHA" "$GITHUB_WORKSPACE"
+
   # One Slack message per run: deployed, held, rolled back, down or failed.
   # Webhook and setup: actions-runner/README.md ("Slack messages").
   notify:
