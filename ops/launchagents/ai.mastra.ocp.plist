@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>ai.mastra.ocp</string>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/koval/dev/test/mastra-factory</string>
+
+  <!-- OCP (Open Claude Proxy) on 127.0.0.1:3456 (tunnel: ocp.kovalchuk.win). The wrapper reads
+       OCP_ADMIN_KEY from .env and sets every OCP setting (apps/ocp/README.md). It is the only
+       launchd job for OCP: never let OCP's setup.mjs install its own dev.ocp.proxy. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/koval/dev/test/mastra-factory/ops/ocp-start.sh</string>
+  </array>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+
+  <key>StandardOutPath</key>
+  <string>/Users/koval/Library/Logs/mastra-factory/ocp.log</string>
+
+  <key>StandardErrorPath</key>
+  <string>/Users/koval/Library/Logs/mastra-factory/ocp.err.log</string>
+</dict>
+</plist>

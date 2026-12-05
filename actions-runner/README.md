@@ -99,7 +99,7 @@ Do these steps in order, once. Each one says how to check it.
 
    | Key | Value |
    | --- | --- |
-   | `REPO_ROOT` | This checkout. The workflow runs `ops/*.sh` from here, never from the job checkout. |
+   | `REPO_ROOT` | This checkout. The workflow runs `ops/*.sh` from here, never from the job checkout. After each build of `main`, the `ocp` job fast-forwards this checkout to the built commit (`ops/ocp-sync.sh`; it refuses when the checkout is off `main`, has tracked changes or local commits, and skips while `releases/HOLD` is set). |
    | `FACTORY_NODE_VERSION` | The Node version pinned in `ops/factory-start.sh`. The build fails on any other. |
    | `DOCKER_HOST` | The Colima socket, for `pg_dump` and the sandbox containers. |
    | `ACTIONS_RUNNER_HOOK_JOB_STARTED` | `hooks/job-started.sh`. |

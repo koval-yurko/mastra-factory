@@ -18,6 +18,7 @@ contain; `README.md` owns the `POSTGRES_*` values, `apps/slack/README.md` owns
 | `PORT` | the pinned port the server listens on | the `PORT` section below |
 | `MASTRACODE_PUBLIC_URL` | the origin the browser reaches this deployment at | the `MASTRACODE_PUBLIC_URL` section below |
 | `NODE_ENV` | the runtime mode this process runs as | the `NODE_ENV` section below |
+| `OCP_ADMIN_KEY` | OCP's admin key, read by `ops/ocp-start.sh` only | `apps/ocp/README.md`, the `OCP_ADMIN_KEY` section |
 
 Not .env keys: `PATH`.
 
@@ -133,6 +134,9 @@ brew install cloudflared
 subdomain `factory`, domain `kovalchuk.win`, type **HTTP**, URL `127.0.0.1:4111`. For Studio, add a
 second one: subdomain `studio`, URL `127.0.0.1:3000` (`ai.mastra.studio`), and set
 `MASTRACODE_ALLOWED_ORIGINS=https://studio.kovalchuk.win` so its browser calls to the API pass CORS.
+For OCP, add a third one: subdomain `ocp`, URL `127.0.0.1:3456` (`ai.mastra.ocp`), **together with**
+the WAF custom rule in `apps/ocp/README.md` ("Ingress — Cloudflare"), which blocks every request
+without a key and every path except `/v1/*`.
 
 In `.env`, then restart the server:
 
@@ -157,7 +161,7 @@ lsof -nP -iTCP:4111 -sTCP:LISTEN             # 127.0.0.1:4111 only; *:4111 or [:
 ### 2 — nothing of this deployment listens off loopback
 
 ```bash
-sudo lsof -nP -iTCP -sTCP:LISTEN | grep -vE '127\.0\.0\.1|\[::1\]'   # no node, cloudflared, 4111 or 54329
+sudo lsof -nP -iTCP -sTCP:LISTEN | grep -vE '127\.0\.0\.1|\[::1\]'   # no node, cloudflared, 4111, 3456 or 54329
 ```
 
 One known exception: `node … *:3000`. `mastra studio` has no bind-host option. It serves only the
@@ -196,7 +200,8 @@ Until then the hostname answers `502`. That is expected.
 sudo cloudflared service uninstall
 ```
 
-Then delete the `factory` public hostname and its DNS record in Cloudflare, set
+Then delete the `factory`, `studio` and `ocp` public hostnames, their DNS records and the `ocp` WAF
+rule in Cloudflare, set
 `MASTRACODE_PUBLIC_URL=http://127.0.0.1:4111`, remove `MASTRACODE_CHANNELS_PUBLIC_URL`, and restart.
 
 ## Scripts
@@ -213,9 +218,13 @@ Zsh, run from the repo root as the deployment user (never with `sudo`). Wrong ar
 | `local-mode.sh` | `on`: sets `HOLD` (CI still builds, but does not deploy), waits for idle work, stops the service. `off`: starts `releases/current`, checks health, clears `HOLD`. `status`: shows `HOLD`, the agent, the current release and what holds port 4111. | You, around a local `npm run build && npm run start` or `npm run dev` | `ops/local-mode.sh on` · `off` · `status` |
 | `deploy-notify.sh` | Posts the result of a `deploy` run to Slack: deployed, held, rolled back, down or failed (`actions-runner/README.md`, "Slack messages"). Posts nothing while `FACTORY_DEPLOY_SLACK_WEBHOOK_URL` is empty. | CI, in the last job of every `deploy` run | — |
 | `release-store.sh` | Copies a finished build (`.mastra/output`) into a new release folder as an APFS clone and writes `release.json`. Refuses a build without the Factory UI or `factory-skills/`. | CI, in its checkout after `npm run build`; not for daily use | `ops/release-store.sh <commit sha>` |
-| `install.sh` | Creates `~/Library/Logs/mastra-factory/`, links the Colima, Factory, Studio and runner plists into `~/Library/LaunchAgents`, copies the log-rotation conf to `/etc/newsyslog.d/`. Starts nothing; safe to re-run. Refuses another checkout or an unregistered runner. | You, once at set-up, and after changing the newsyslog conf (asks for `sudo` itself) | `ops/install.sh` |
+| `install.sh` | Creates `~/Library/Logs/mastra-factory/`, links the Colima, Factory, Studio, OCP and runner plists into `~/Library/LaunchAgents`, links `~/.ocp/logs/proxy.log` to `ocp.log`, copies the log-rotation conf to `/etc/newsyslog.d/`. Starts nothing; safe to re-run. Refuses another checkout or an unregistered runner. | You, once at set-up, and after changing the newsyslog conf (asks for `sudo` itself) | `ops/install.sh` |
 | `factory-start.sh` | Waits up to 10 min for the Docker engine, then starts `npm run start:release` (`releases/current`), or `npm run start` before the first release. Pins Node in `NODE_BIN`. | launchd (`ai.mastra.factory.plist`); never by hand | — (`grep '^\[factory\]' ~/Library/Logs/mastra-factory/out.log` shows what it started) |
-| `release-lib.sh` | Shared code of the five release scripts: paths and limits at its top, Factory sign-in, idle check, `pg_dump`, link switch, health check, pruning. | Sourced by the scripts above; never run | `zsh -c 'source ops/release-lib.sh; factory_sign_in && echo token-ok'` (checks the deploy login) |
+| `ocp-start.sh` | Loads `apps/ocp/ocp.conf` (version and settings), checks out its `OCP_VERSION` tag in `~/ocp`, reads `OCP_ADMIN_KEY` from `.env` (refuses to start without it) and starts OCP with the pinned Node (`apps/ocp/README.md`). | launchd (`ai.mastra.ocp.plist`); never by hand | — (`grep '^\[ocp\]' ~/Library/Logs/mastra-factory/ocp.log` shows what it started) |
+| `ocp-sync.sh` | Fast-forwards this checkout to a built commit of `main` (from the job checkout, no network), then runs `ocp-restart.sh` if an OCP file changed (`--reload-plist` for the plist). Skips in local mode; refuses, changing nothing, off `main`, with tracked changes or local commits. | CI, the `ocp` job of `deploy.yml`, after every build of `main` | `ops/ocp-sync.sh <sha> <clone with the commit>` |
+| `ocp-restart.sh` | Safe restart and config reload for OCP: checks the config (refuses unsafe settings), waits until no request runs, restarts the agent, verifies version and auth mode. | You, after changing `apps/ocp/ocp.conf`, `ocp-start.sh` or `OCP_ADMIN_KEY` | `ops/ocp-restart.sh` · `--now` · `--reload-plist` |
+| `worktree-setup.sh` | Copies what git does not carry from the main checkout into a new worktree, never overwriting: gitignored `.env` / `.env.*` files (not `.env.example`), `.claude/settings.local.json`, and uncommitted files under `.claude/skills/` and `.agents/skills/`. Never copies `node_modules/`, `releases/`, `actions-runner/runner/` or build output. | Paseo, after it creates a worktree (`paseo.json`, `worktree.setup`); you, for a worktree made another way | `ops/worktree-setup.sh <main checkout> <worktree>` |
+| `release-lib.sh` | Shared code of the five release scripts (and `env_value` for the two OCP scripts): paths and limits at its top, Factory sign-in, idle check, `pg_dump`, link switch, health check, pruning. | Sourced by the scripts above; never run | `zsh -c 'source ops/release-lib.sh; factory_sign_in && echo token-ok'` (checks the deploy login) |
 
 The release scripts need `FACTORY_DEPLOY_EMAIL` and `FACTORY_DEPLOY_PASSWORD` in `.env` (an account
 that administers the Factory organization; `chmod 600 .env`), plus `jq`, `curl` and a running
@@ -233,9 +242,10 @@ activation stops and names the tag (`sandbox/README.md`, "The image check at dep
 | `launchagents/ai.mastra.colima.plist` | `colima start … --foreground` — the Docker engine |
 | `launchagents/ai.mastra.factory.plist` | `caffeinate` + `factory-start.sh` — the server, `NODE_ENV=production` |
 | `launchagents/ai.mastra.studio.plist` | `mastra studio` on `:3000`, process name `mastra-studio` — the Studio UI for `studio.kovalchuk.win`, API at `https://factory.kovalchuk.win`. Deploy, rollback and `local-mode.sh` restart and stop it together with the server, without a prompt. |
+| `launchagents/ai.mastra.ocp.plist` | `ocp-start.sh` — OCP on `127.0.0.1:3456` for `ocp.kovalchuk.win` (`apps/ocp/README.md`). Independent of the Factory: deploy, rollback and `local-mode.sh` do not touch it. |
 | `../actions-runner/ai.mastra.runner.plist` | the GitHub Actions runner (`actions-runner/README.md`) |
-| `factory-start.sh` | The start wrapper ("Scripts" above) |
-| `newsyslog/ai.mastra.factory.conf` | Rotates the eight logs in `~/Library/Logs/mastra-factory/` (7 × 10 MB, bzip2) |
+| `factory-start.sh`, `ocp-start.sh` | The start wrappers ("Scripts" above) |
+| `newsyslog/ai.mastra.factory.conf` | Rotates the ten logs in `~/Library/Logs/mastra-factory/` (7 × 10 MB, bzip2) |
 | `install.sh` | Places all of the above ("Scripts" above) |
 
 They are agents, not daemons: Colima needs a login session, so everything starts at login and a
@@ -253,6 +263,7 @@ ops/install.sh                                                                  
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ai.mastra.colima.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ai.mastra.factory.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ai.mastra.studio.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ai.mastra.ocp.plist        # after apps/ocp/README.md "Install and update"
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ai.mastra.runner.plist
 launchctl kickstart gui/$(id -u)/ai.mastra.factory                               # bootstrap does not always start it
 sudo pmset -c sleep 0 disablesleep 1 autorestart 1 powernap 0                    # stay awake on AC
@@ -262,14 +273,14 @@ sudo defaults write /Library/Preferences/.GlobalPreferences MultipleSessionEnabl
 Re-run `ops/install.sh` after changing the newsyslog conf (it is copied, not linked). A changed
 plist needs `bootout` and `bootstrap` of that agent.
 
-Way back: `launchctl bootout gui/$(id -u)/ai.mastra.factory` (then `…studio`, `…runner`, `…colima`). To stop
+Way back: `launchctl bootout gui/$(id -u)/ai.mastra.factory` (then `…studio`, `…ocp`, `…runner`, `…colima`). To stop
 it for good, also remove the links in `~/Library/LaunchAgents/` and
 `/etc/newsyslog.d/ai.mastra.factory.conf`.
 
 ## Supervision checkpoints
 
 ```bash
-# 1 — four agents, each with a pid and 0
+# 1 — five agents, each with a pid and 0
 launchctl list | grep ai.mastra
 # 2 — Colima owns the VM
 DOCKER_HOST="unix://$HOME/.colima/default/docker.sock" docker info >/dev/null && echo ok
@@ -288,7 +299,7 @@ defaults read /Library/Preferences/.GlobalPreferences MultipleSessionEnabled   #
 Reading failures:
 
 - `-` and `78` in `launchctl list`: launchd refused the plist. A pid that changes each time: a
-  crash loop — read `err.log` (server), `studio.err.log`, `runner.err.log` or `colima.err.log`.
+  crash loop — read `err.log` (server), `studio.err.log`, `ocp.err.log`, `runner.err.log` or `colima.err.log`.
 - `err.log` repeats `Output directory … does not exist`: no build and no release.
 - `[factory] docker not ready after 600s`: Colima is not up — checkpoint 2.
 - `-` and `0` with `runs = 0` in `launchctl print gui/$(id -u)/<label>`: registered, never started —

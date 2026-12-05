@@ -1,0 +1,7 @@
+{
+  "worktree": {
+    "setup": [
+      "zsh \"$PASEO_WORKTREE_PATH/ops/worktree-setup.sh\" \"$PASEO_SOURCE_CHECKOUT_PATH\" \"$PASEO_WORKTREE_PATH\""
+    ]
+  }
+}
