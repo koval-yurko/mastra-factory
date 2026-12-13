@@ -129,15 +129,14 @@ client), or search before the call, as Open WebUI does.
 
 ## Access: every request needs a key
 
-**Warning:** in `multi` mode OCP itself accepts a request with **no** `Authorization` header and
-serves it as "anonymous", with no quota. OCP v3.44.0 has no setting that turns this off.
+`OCP_REQUIRE_KEY=1` (`ocp.conf`, OCP v3.45.0 or later) makes OCP answer `401` to a request with
+no `Authorization` header. Without it, `multi` mode serves such a request as "anonymous", with no
+quota. Because `OCP_TRUST_LOOPBACK=0`, this also applies on this Mac: local processes and Docker
+containers (Factory sandbox sessions, through `host.docker.internal` or `host.lima.internal`) need
+a key too. `/health` and `/dashboard` stay open.
 
-- **From the internet**, the Cloudflare rule below blocks every request that has no Bearer key, and
-  every path except `/v1/*`. A request with a wrong key reaches OCP and gets `401`.
-- **On this Mac**, the rule does not apply. Every local process, and every Docker container
-  (through `host.docker.internal` or `host.lima.internal`), can reach `127.0.0.1:3456` and call
-  `/v1/*` without a key. Factory sandbox sessions are such containers. This is an accepted gap.
-  Closing it needs a change in OCP (reject keyless requests in `multi` mode).
+- **From the internet**, the Cloudflare rule below also blocks every request that has no Bearer key,
+  and every path except `/v1/*`. A request with a wrong key reaches OCP and gets `401`.
 
 ## Ingress — Cloudflare
 
@@ -202,7 +201,7 @@ client also needs the `CF-Access-Client-Id` and `CF-Access-Client-Secret` header
 Install, once:
 
 ```bash
-git clone --branch v3.44.0 https://github.com/dtzp555-max/ocp.git ~/ocp
+git clone --branch v3.45.0 https://github.com/dtzp555-max/ocp.git ~/ocp
 claude auth login            # if `claude -p "ping"` fails
 ```
 
