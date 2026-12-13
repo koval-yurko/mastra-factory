@@ -49,8 +49,8 @@ name fails with `409`. So list the keys first, and use one name per client (`ope
 `laptop-cursor`, `phone`).
 
 ```bash
-# List: id, keyPreview, name, created_at, revoked (0/1), quota_daily/weekly/monthly (null = none)
-curl -s "${H[@]}" $OCP/api/keys | jq
+# List → {"keys":[{id, keyPreview, name, created_at, revoked (0/1), quota_daily/weekly/monthly (null = none)}]}
+curl -s "${H[@]}" $OCP/api/keys | jq -c '.keys[] | {id, name, revoked, quota_daily}'
 
 # Create → 201 {"id": 7, "key": "ocp_…", "name": "open-webui"}. The key is shown only now.
 curl -s "${H[@]}" -X POST $OCP/api/keys -d '{"name":"open-webui"}' | jq
