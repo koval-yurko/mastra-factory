@@ -34,7 +34,7 @@ how OCP is installed, configured, exposed and operated here. Day-to-day key and 
 ## Prerequisites
 
 - Node 24 at the same pinned path as `NODE_BIN` in `ops/factory-start.sh`.
-- The `claude` CLI at `/opt/homebrew/bin/claude`, logged in as the operator user
+- The `claude` CLI at `/Users/koval/.local/bin/claude`, logged in as the operator user
   (`claude auth login`). The login lives in the user's keychain session, so OCP is a LaunchAgent,
   not a daemon. If the login expires, every request fails until you run `claude auth login` again.
 
