@@ -201,7 +201,7 @@ client also needs the `CF-Access-Client-Id` and `CF-Access-Client-Secret` header
 Install, once:
 
 ```bash
-git clone --branch v3.45.0 https://github.com/dtzp555-max/ocp.git ~/ocp
+git clone --branch v3.47.2 https://github.com/dtzp555-max/ocp.git ~/ocp
 claude auth login            # if `claude -p "ping"` fails
 ```
 
