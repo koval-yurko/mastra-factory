@@ -35,7 +35,8 @@ current=$(git -C $OCP_DIR describe --tags --exact-match 2>/dev/null || print non
 if [[ $current != $OCP_VERSION ]]; then
   if ! git -C $OCP_DIR rev-parse -q --verify "refs/tags/$OCP_VERSION" >/dev/null; then
     ocp_say "fetching $OCP_VERSION"
-    git -C $OCP_DIR fetch --quiet origin "refs/tags/$OCP_VERSION:refs/tags/$OCP_VERSION" \
+    # Braces: zsh reads "$OCP_VERSION:r…" as the :r modifier and cuts ".2" off v3.47.2.
+    git -C $OCP_DIR fetch --quiet origin "refs/tags/${OCP_VERSION}:refs/tags/${OCP_VERSION}" \
       || ocp_fail "cannot fetch tag $OCP_VERSION"
   fi
   git -C $OCP_DIR -c advice.detachedHead=false checkout --quiet "$OCP_VERSION" \

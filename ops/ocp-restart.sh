@@ -58,7 +58,8 @@ IFS='|' read -r version bind port mode trust timeout_ms <<< "$conf"
 [[ -d $OCP_DIR/.git ]] || ocp_fail "no git checkout at $OCP_DIR (apps/ocp/README.md)"
 if ! git -C $OCP_DIR rev-parse -q --verify "refs/tags/$version" >/dev/null; then
   ocp_say "fetching $version"
-  git -C $OCP_DIR fetch --quiet origin "refs/tags/$version:refs/tags/$version" || ocp_fail "cannot fetch tag $version"
+  # Braces: zsh reads "$version:r…" as the :r modifier and cuts ".2" off v3.47.2.
+  git -C $OCP_DIR fetch --quiet origin "refs/tags/${version}:refs/tags/${version}" || ocp_fail "cannot fetch tag $version"
 fi
 [[ -z $(git -C $OCP_DIR status --porcelain --untracked-files=no) ]] \
   || ocp_fail "$OCP_DIR has local changes; the wrapper could not check out $version"
